@@ -257,7 +257,7 @@ function DamoclesServerHooks_broadcastState()
 
     if isServer() then
         sendServerCommand("DamoclesServer", "StateUpdate", payload)
-    elseif DamoclesClientState then
+    elseif DamoclesClientState and DamoclesClientState.onServerStateUpdate then
         DamoclesClientState.onServerStateUpdate(payload)
     end
 end

@@ -14,39 +14,50 @@ function DamoclesRadioContactAction:isValid()
     return self.character ~= nil and self.radioObj ~= nil
 end
 
-function DamoclesRadioContactAction:playRadioSound(soundName)
+function DamoclesRadioContactAction:stopRadioSounds()
+    if not self.playingSounds then return end
+    for _, entry in ipairs(self.playingSounds) do
+        pcall(function()
+            if entry.emitter and entry.id and entry.emitter.stopSound then
+                entry.emitter:stopSound(entry.id)
+            end
+        end)
+    end
+    self.playingSounds = {}
+end
+
+function DamoclesRadioContactAction:playRadioSound(soundName, isLooping)
     if not soundName then return end
 
-    -- 1. Son spatial sur le terminal radio lui-meme
-    pcall(function()
-        if self.radioObj and self.radioObj.getEmitter and self.radioObj:getEmitter() then
-            self.radioObj:getEmitter():playSound(soundName)
-        end
-    end)
+    if isLooping then
+        self:stopRadioSounds()
+    end
 
-    -- 2. Emetteur audio du personnage
-    pcall(function()
-        if self.character and self.character.getEmitter and self.character:getEmitter() then
-            self.character:getEmitter():playSound(soundName)
-        end
-    end)
+    local emitter = nil
+    if self.radioObj and self.radioObj.getEmitter and self.radioObj:getEmitter() then
+        emitter = self.radioObj:getEmitter()
+    elseif self.character and self.character.getEmitter and self.character:getEmitter() then
+        emitter = self.character:getEmitter()
+    end
+
+    if emitter and emitter.playSound then
+        pcall(function()
+            local sid = emitter:playSound(soundName)
+            if isLooping and sid then
+                self.playingSounds = self.playingSounds or {}
+                table.insert(self.playingSounds, { emitter = emitter, id = sid })
+            end
+        end)
+    end
 end
 
 function DamoclesRadioContactAction:displayColoredMessage(text, r, g, b)
     if not text or #text == 0 then return end
 
-    -- 1. Affichage au-dessus du terminal radio dans le monde (IsoWaveSignal ChatElement)
-    if self.radioObj then
+    -- 1. Affichage au-dessus du terminal radio dans le monde
+    if self.radioObj and self.radioObj.AddDeviceText then
         pcall(function()
-            local chatElem = (self.radioObj.getChatElement and self.radioObj:getChatElement())
-            if chatElem and chatElem.addChatLine then
-                chatElem:addChatLine(text, r, g, b, 1.0)
-            end
-        end)
-        pcall(function()
-            if self.radioObj.AddDeviceText then
-                self.radioObj:AddDeviceText(text, r, g, b, "-1", "-1", 10)
-            end
+            self.radioObj:AddDeviceText(text, r, g, b, "-1", "-1", 10)
         end)
     end
 
@@ -65,8 +76,8 @@ function DamoclesRadioContactAction:displayLine(index)
 
     local fullMsg = string.format("[CENTRAL %d/%d] : %s", index, #self.lines, text)
 
-    -- Bruitage de squelch / transmission
-    self:playRadioSound("RadioTalk")
+    -- Bruitage de squelch / transmission (boucle FMOD stoppee en fin de comm)
+    self:playRadioSound("RadioTalk", true)
 
     -- Affichage en Cyan electrique vibrant
     self:displayColoredMessage(fullMsg, 0.15, 0.95, 1.00)
@@ -88,14 +99,12 @@ function DamoclesRadioContactAction:displayAlphaAck()
 
     local ackMsg = "[ALPHA] : Unite Alpha au Central, bien recu. Termine."
 
-    -- Bruitage de clic micro / fin de transmission
-    self:playRadioSound("RadioButton")
+    -- Arret des boucles audio (RadioStatic / RadioTalk) puis clic micro
+    self:stopRadioSounds()
+    self:playRadioSound("RadioButton", false)
 
     -- Affichage en Vert Emeraude tactique
     self:displayColoredMessage(ackMsg, 0.25, 1.00, 0.45)
-
-    -- Validation immediate des la transmission de l'accuse de reception
-    self:validateContact()
 end
 
 function DamoclesRadioContactAction:update()
@@ -132,8 +141,8 @@ function DamoclesRadioContactAction:start()
     self:setAnimVariable("LootPosition", "Medium")
     self.character:reportEvent("EventLoot")
 
-    -- Bruitage de mise sous tension et gresillement de captation
-    self:playRadioSound("RadioStatic")
+    -- Bruitage de mise sous tension et gresillement de captation (boucle FMOD)
+    self:playRadioSound("RadioStatic", true)
 
     -- Message de syntonisation initiale en Cyan gris metallique
     local tuningMsg = "*Gresillement radio... Syntonisation de la frequence securisee...*"
@@ -141,16 +150,14 @@ function DamoclesRadioContactAction:start()
 end
 
 function DamoclesRadioContactAction:stop()
-    self:playRadioSound("RadioButton")
-    -- Si la transmission est terminee et que le joueur s'est deplace, valider sans echec
-    if self.alphaAckShown or (self.currentLineIndex and self.currentLineIndex >= #self.lines) then
-        self:validateContact()
-    end
+    self:stopRadioSounds()
+    self:playRadioSound("RadioButton", false)
     ISBaseTimedAction.stop(self)
 end
 
 function DamoclesRadioContactAction:perform()
-    self:playRadioSound("RadioButton")
+    self:stopRadioSounds()
+    self:playRadioSound("RadioButton", false)
     self:validateContact()
     ISBaseTimedAction.perform(self)
 end
@@ -194,6 +201,7 @@ function DamoclesRadioContactAction:new(character, radioObj, mission)
     o.hasValidated     = false
     o.currentLineIndex = 0
     o.tickCount        = 0
+    o.playingSounds    = {}
 
     o.maxTime = o.captureDelay + (#o.lines * o.lineDuration) + o.ackDelay + 10
     o.stopOnWalk = true

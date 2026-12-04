@@ -123,25 +123,30 @@ local function onKeyPressed(key)
     end
 end
 
+function DamoclesClientState.onServerStateUpdate(args)
+    if not args then return end
+    DamoclesClientState.initialized        = true
+    DamoclesClientState.globalResearch     = args.globalResearchPercent or args.globalResearch or DamoclesClientState.globalResearch
+    DamoclesClientState.deadlineWorldHours = args.deadlineWorldHours    or DamoclesClientState.deadlineWorldHours
+    DamoclesClientState.hqStatus           = args.hqStatus              or DamoclesClientState.hqStatus
+    DamoclesClientState.hqLocation         = args.hqLocation            or DamoclesClientState.hqLocation
+    DamoclesClientState.hqBuilding         = args.hqBuilding            or DamoclesClientState.hqBuilding
+    DamoclesClientState.threatLevel        = args.threatLevel           or DamoclesClientState.threatLevel
+    DamoclesClientState.terminalLocation   = args.terminalLocation      or DamoclesClientState.terminalLocation
+    DamoclesClientState.terminalLocked     = (args.terminalLocked ~= nil) and args.terminalLocked or DamoclesClientState.terminalLocked
+    DamoclesClientState.missions           = args.missions              or DamoclesClientState.missions
+
+    if DamoclesMainWindow.instance and DamoclesMainWindow.instance:isVisible() then
+        DamoclesMainWindow.instance:refreshDisplay()
+    end
+end
+
 -- R ception des commandes serveur   mise   jour du DamoclesClientState
 local function onServerCommand(module, command, args)
     if module ~= "DamoclesServer" then return end
 
     if command == "StateUpdate" then
-        DamoclesClientState.initialized        = true
-        DamoclesClientState.globalResearch     = args.globalResearch     or DamoclesClientState.globalResearch
-        DamoclesClientState.deadlineWorldHours = args.deadlineWorldHours or DamoclesClientState.deadlineWorldHours
-        DamoclesClientState.hqStatus           = args.hqStatus           or DamoclesClientState.hqStatus
-        DamoclesClientState.hqLocation         = args.hqLocation         or DamoclesClientState.hqLocation
-        DamoclesClientState.hqBuilding         = args.hqBuilding         or DamoclesClientState.hqBuilding
-        DamoclesClientState.threatLevel        = args.threatLevel        or DamoclesClientState.threatLevel
-        DamoclesClientState.terminalLocation   = args.terminalLocation   or DamoclesClientState.terminalLocation
-        DamoclesClientState.terminalLocked     = (args.terminalLocked ~= nil) and args.terminalLocked or DamoclesClientState.terminalLocked
-        DamoclesClientState.missions           = args.missions           or DamoclesClientState.missions
-
-        if DamoclesMainWindow.instance and DamoclesMainWindow.instance:isVisible() then
-            DamoclesMainWindow.instance:refreshDisplay()
-        end
+        DamoclesClientState.onServerStateUpdate(args)
 
         print("[DamoclesClient] Etat recu. Recherche : "
             .. tostring(DamoclesClientState.globalResearch) .. "%%")

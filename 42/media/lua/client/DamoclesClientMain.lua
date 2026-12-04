@@ -163,6 +163,6 @@ local function onServerCommand(module, command, args)
     end
 end
 
-Events.OnCreateUI.Add(onInitUI)
+Events.OnGameStart.Add(onInitUI)
 Events.OnKeyPressed.Add(onKeyPressed)
 Events.OnServerCommand.Add(onServerCommand)

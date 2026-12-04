@@ -273,11 +273,29 @@ end
 -- Verifications de surface et de terrain
 -- =========================================================================
 
+--- Helper compatible B41/B42 pour tester une propriete sur un PropertyContainer
+local function hasPropertyFlag(props, flagName)
+    if not props then return false end
+    if props.has then
+        local ok, res = pcall(function()
+            if props:has(flagName) then return true end
+            if IsoFlagType and IsoFlagType[flagName] and props:has(IsoFlagType[flagName]) then return true end
+            return false
+        end)
+        if ok and res then return true end
+    end
+    if props.Is then
+        local ok, res = pcall(function() return props:Is(flagName) end)
+        if ok and res then return true end
+    end
+    return false
+end
+
 --- Verifie si une case possede une surface elevee (table, bureau, comptoir)
 function DamoclesMissionManager.isTableSquare(square)
     if not square then return false end
-    local props = square:getProperties()
-    if props and (props:Is("IsTable") or props:Is("Surface") or props:Is("IsTableTop")) then
+    local props = square.getProperties and square:getProperties()
+    if props and (hasPropertyFlag(props, "IsTable") or hasPropertyFlag(props, "Surface") or hasPropertyFlag(props, "IsTableTop")) then
         return true
     end
     if ISMoveableSpriteProps and ISMoveableSpriteProps.getTopTable and ISMoveableSpriteProps:getTopTable(square) then
@@ -287,8 +305,8 @@ function DamoclesMissionManager.isTableSquare(square)
     if objects then
         for i = 0, objects:size() - 1 do
             local obj = objects:get(i)
-            local oprops = obj and obj:getProperties()
-            if oprops and (oprops:Is("IsTable") or oprops:Is("Surface") or oprops:Is("IsTableTop")) then
+            local oprops = obj and obj.getProperties and obj:getProperties()
+            if oprops and (hasPropertyFlag(oprops, "IsTable") or hasPropertyFlag(oprops, "Surface") or hasPropertyFlag(oprops, "IsTableTop")) then
                 return true
             end
             if obj and obj.isTable and obj:isTable() then

@@ -81,9 +81,6 @@ end
 --- Verifie si une case remplit les conditions de surface (table, bureau, comptoir)
 local function isTableOrSurface(square)
     if not square then return false end
-    if square.Is and (square:Is("IsTable") or square:Is("Surface") or square:Is("IsTableTop")) then
-        return true
-    end
     if DamoclesMissionManager and DamoclesMissionManager.isTableSquare and DamoclesMissionManager.isTableSquare(square) then
         return true
     end

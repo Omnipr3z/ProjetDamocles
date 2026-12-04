@@ -12,7 +12,44 @@
 
 require "NPCs/MainCreationMethods"
 
+DamoclesProfessions = DamoclesProfessions or {}
+
+--- Verifie si un joueur possede la profession Operateur IRIS (compatible B41 et B42.20+)
+function DamoclesProfessions.isIrisOperator(player)
+    if not player or not player.getDescriptor then return false end
+    local desc = player:getDescriptor()
+    if not desc then return false end
+
+    if desc.isCharacterProfession and Damocles and Damocles.CharacterProfession and Damocles.CharacterProfession.IRIS_OPERATOR then
+        if desc:isCharacterProfession(Damocles.CharacterProfession.IRIS_OPERATOR) then
+            return true
+        end
+    end
+
+    if desc.getCharacterProfession then
+        local cp = desc:getCharacterProfession()
+        if cp and tostring(cp):find("iris_operator") then
+            return true
+        end
+    end
+
+    if desc.getProfession and desc:getProfession() == "iris_operator" then
+        return true
+    end
+
+    return false
+end
+
 local function initDamoclesProfessions()
+    -- En Build 42.20+, la profession est enregistree via registries.lua + damocles_character_professions.txt
+    if Damocles and Damocles.CharacterProfession and Damocles.CharacterProfession.IRIS_OPERATOR then
+        return
+    end
+    if not ProfessionFactory or not ProfessionFactory.addProfession then return end
+    if ProfessionFactory.getProfession and ProfessionFactory.getProfession("iris_operator") then
+        return
+    end
+
     local name = getTextOrNull("UI_prof_iris_operator") or "Operateur IRIS"
     -- Enregistrement de la profession (cout -6 points pour equilibrage avec Veteran)
     local prof = ProfessionFactory.addProfession(
@@ -35,7 +72,29 @@ local function initDamoclesProfessions()
     print("[DamoclesProfessions] Profession 'iris_operator' enregistree avec succes.")
 end
 
+-- 1. Hook standard au demarrage
 Events.OnGameBoot.Add(initDamoclesProfessions)
+
+-- 2. Hook CRITIQUE pour le Respawn apres la mort :
+-- Lorsqu'un joueur meurt et clique sur 'Nouveau personnage' (Respawn),
+-- Project Zomboid execute CoopCharacterCreation:newPlayerMouse() qui appelle ProfessionFactory.Reset()
+-- puis BaseGameCharacterDetails.DoProfessions().
+-- En interceptant DoProfessions, on re-enregistre systematiquement 'iris_operator' !
+if BaseGameCharacterDetails and BaseGameCharacterDetails.DoProfessions then
+    local original_DoProfessions = BaseGameCharacterDetails.DoProfessions
+    BaseGameCharacterDetails.DoProfessions = function()
+        original_DoProfessions()
+        initDamoclesProfessions()
+    end
+end
+
+-- 3. Hook au moment de l'ouverture de l'UI de creation (filet de securite)
+Events.OnCreateUI.Add(initDamoclesProfessions)
+
+-- 4. Initialisation immediate au chargement du script si l'environnement est pret
+if ProfessionFactory and ProfessionFactory.addProfession then
+    initDamoclesProfessions()
+end
 
 --- Equipement automatique de la tenue de soldat et de dotation au premier spawn
 local function onPlayerSpawn(playerIndex, player)
@@ -46,11 +105,7 @@ local function onPlayerSpawn(playerIndex, player)
 
     if not p then return end
 
-    local desc = p:getDescriptor()
-    if not desc then return end
-
-    local profId = desc:getProfession()
-    if profId ~= "iris_operator" then return end
+    if not DamoclesProfessions.isIrisOperator(p) then return end
 
     local pData = p:getModData()
     if pData and not pData.Damocles_GearGiven then
@@ -190,4 +245,5 @@ local function onPlayerDeath(character)
 end
 
 Events.OnCreatePlayer.Add(onPlayerSpawn)
+Events.OnNewGame.Add(onPlayerSpawn)
 Events.OnPlayerDeath.Add(onPlayerDeath)

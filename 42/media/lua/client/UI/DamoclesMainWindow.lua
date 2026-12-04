@@ -6,6 +6,48 @@ require "DamoclesMissionManager"
 require "DamoclesMockData"
 require "DamoclesGameTime"
 
+local function formatTwoLines(text, maxChars)
+    if not text or text == "" then return "", "" end
+    maxChars = maxChars or 20
+
+    -- 1. Separateurs explicites habituels (" - " ou " -- ")
+    local s1, e1 = text:find(" %-%-? ")
+    if s1 then
+        return text:sub(1, s1 - 1), text:sub(e1 + 1)
+    end
+
+    -- 2. Si le texte est court, une seule ligne suffit
+    if #text <= maxChars then
+        return text, ""
+    end
+
+    -- 3. Decoupage apres " : " si present au debut
+    local sCol, eCol = text:find(" : ")
+    if sCol and sCol <= (maxChars + 2) then
+        return text:sub(1, sCol - 1), text:sub(eCol + 1)
+    end
+
+    -- 4. Decoupage au mot le plus proche du milieu
+    local half = math.floor(#text / 2)
+    local bestSpace = nil
+    local bestDist = 999
+    for i = 1, #text do
+        if text:sub(i, i) == " " then
+            local dist = math.abs(i - half)
+            if dist < bestDist then
+                bestDist = dist
+                bestSpace = i
+            end
+        end
+    end
+
+    if bestSpace then
+        return text:sub(1, bestSpace - 1), text:sub(bestSpace + 1)
+    end
+
+    return text, ""
+end
+
 ---@class DamoclesMainWindow : ISCollapsableWindow
 DamoclesMainWindow = ISCollapsableWindow:derive("DamoclesMainWindow")
 DamoclesMainWindow.instance = nil
@@ -171,6 +213,45 @@ function DamoclesMainWindow:_expandMissions(rawMissions)
                 unit         = m.unit or "",
                 status       = m.status,
                 extraData    = extraData or m.extraData,
+            })
+        elseif m.type == "FIND_GENERATOR_FUEL" or m.id == "prep_generator" then
+            local hasGen, hasFuel = false, false
+            pcall(function()
+                if DamoclesMissionValidator and DamoclesMissionValidator.getGeneratorStatus then
+                    hasGen, hasFuel = DamoclesMissionValidator.getGeneratorStatus(p)
+                elseif DamoclesMissionManager and DamoclesMissionManager.getGeneratorStatus then
+                    hasGen, hasFuel = DamoclesMissionManager.getGeneratorStatus(p)
+                end
+            end)
+
+            local genTitle = getTextOrNull("UI_Damocles_Step_Gen_Title") or "GROUPE ELECTROGENE : SUR SOI OU AU QG"
+            table.insert(activeMissions, {
+                id           = "prep_gen_step1",
+                title        = genTitle,
+                category     = "LOGISTICS",
+                type         = "FIND_GENERATOR_STEP",
+                current      = hasGen and 1 or 0,
+                currentCount = hasGen and 1 or 0,
+                target       = 1,
+                targetCount  = 1,
+                unit         = "",
+                status       = hasGen and "COMPLETED" or "ACTIVE",
+                subIcon      = "generator",
+            })
+
+            local fuelTitle = getTextOrNull("UI_Damocles_Step_Fuel_Title") or "CARBURANT : DANS LE GROUPE OU JERRICAN"
+            table.insert(activeMissions, {
+                id           = "prep_gen_step2",
+                title        = fuelTitle,
+                category     = "LOGISTICS",
+                type         = "FIND_GENERATOR_STEP",
+                current      = hasFuel and 1 or 0,
+                currentCount = hasFuel and 1 or 0,
+                target       = 1,
+                targetCount  = 1,
+                unit         = "",
+                status       = hasFuel and "COMPLETED" or "ACTIVE",
+                subIcon      = "fuel",
             })
         else
             local mCur = m.currentCount or m.current or 0
@@ -354,7 +435,9 @@ function DamoclesMainWindow:prerender()
     self:drawText("MISSIONS EN COURS :", 14, misHeaderY, self.cCyanText.r, self.cCyanText.g, self.cCyanText.b, 1.0, UIFont.Small)
 
     -- Bouton [ ARCHIVES ] (ouvre l'historique des missions completees)
-    local histBtnW = 95
+    local archivesBtnText = getTextOrNull("UI_Damocles_Archives") or "ARCHIVES [OK]"
+    local textW = getTextManager():MeasureStringX(UIFont.Small, archivesBtnText)
+    local histBtnW = math.max(105, textW + 16)
     local histBtnH = 18
     local histBtnX = w - histBtnW - 14
     local histBtnY = misHeaderY - 2
@@ -363,8 +446,9 @@ function DamoclesMainWindow:prerender()
     local isHoverHist = mx >= histBtnX and mx <= (histBtnX + histBtnW) and my >= histBtnY and my <= (histBtnY + histBtnH)
 
     self:drawRect(histBtnX, histBtnY, histBtnW, histBtnH, isHoverHist and 0.60 or 0.30, 0.0, 0.20, 0.25)
-    local archivesBtnText = getTextOrNull("UI_Damocles_Archives") or "ARCHIVES [OK]"
+    self:drawRectBorder(histBtnX, histBtnY, histBtnW, histBtnH, isHoverHist and 0.90 or 0.55, self.cCyanText.r, self.cCyanText.g, self.cCyanText.b)
     self:drawTextCentre(archivesBtnText, histBtnX + histBtnW / 2, histBtnY + 2, self.cCyanText.r, self.cCyanText.g, self.cCyanText.b, isHoverHist and 1.0 or 0.85, UIFont.Small)
+    self.histBtnRect = { x = histBtnX, y = histBtnY, w = histBtnW, h = histBtnH }
 
     local misBaseY = 124
     local misStepY = 38
@@ -377,9 +461,9 @@ function DamoclesMainWindow:prerender()
 
             -- Icone mission adaptee selon la categorie
             local iconTex = nil
-            if m.subIcon == "key" or m.id == "prep_vehicle_step1" then
+            if m.subIcon == "key" or m.id == "prep_vehicle_step1" or m.subIcon == "generator" or m.id == "prep_gen_step1" then
                 iconTex = self.texGear
-            elseif m.subIcon == "fuel" or m.id == "prep_vehicle_step2" then
+            elseif m.subIcon == "fuel" or m.id == "prep_vehicle_step2" or m.subIcon == "fuel" or m.id == "prep_gen_step2" then
                 iconTex = self.texFuel
             elseif m.subIcon == "hq" or m.id == "prep_vehicle_step3" then
                 iconTex = self.texLogo or self.texGear
@@ -490,7 +574,13 @@ function DamoclesMainWindow:prerender()
     else
         self:drawRect(qgX + 8, footerY + 8, 20, 20, 0.9, 1.0, 0.5, 0.0)
     end
-    self:drawText(data.hqStatus.label, qgX + 34, footerY + 10, self.cWarning.r, self.cWarning.g, self.cWarning.b, pulse, UIFont.Small)
+    local line1, line2 = formatTwoLines(data.hqStatus.label, 20)
+    if line2 and line2 ~= "" then
+        self:drawText(line1, qgX + 34, footerY + 6, self.cWarning.r, self.cWarning.g, self.cWarning.b, pulse, UIFont.Small)
+        self:drawText(line2, qgX + 34, footerY + 20, self.cWarning.r, self.cWarning.g, self.cWarning.b, pulse, UIFont.Small)
+    else
+        self:drawText(line1, qgX + 34, footerY + 12, self.cWarning.r, self.cWarning.g, self.cWarning.b, pulse, UIFont.Small)
+    end
 
     -- Bouton tactique explicite : CENTRE DE COMMANDE DU QG
     local mx = self:getMouseX()
@@ -542,10 +632,18 @@ function DamoclesMainWindow:onMouseDown(x, y)
     local qgX = 14
 
     -- Detection du clic sur le bouton ARCHIVES
-    local histBtnW = 95
+    local archivesBtnText = getTextOrNull("UI_Damocles_Archives") or "ARCHIVES [OK]"
+    local textW = getTextManager():MeasureStringX(UIFont.Small, archivesBtnText)
+    local histBtnW = math.max(105, textW + 16)
     local histBtnH = 18
     local histBtnX = w - histBtnW - 14
     local histBtnY = 100 - 2
+    if self.histBtnRect then
+        histBtnX = self.histBtnRect.x
+        histBtnY = self.histBtnRect.y
+        histBtnW = self.histBtnRect.w
+        histBtnH = self.histBtnRect.h
+    end
     if x >= histBtnX and x <= (histBtnX + histBtnW) and y >= histBtnY and y <= (histBtnY + histBtnH) then
         if not DamoclesHistoryWindow.instance then
             local hw = DamoclesHistoryWindow:new()

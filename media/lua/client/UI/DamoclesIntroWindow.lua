@@ -250,7 +250,7 @@ function DamoclesIntroWindow:onMouseDown(x, y)
         self:close()
         -- Son de confirmation
         if getSoundManager() then
-            getSoundManager():playUISound("UIActivate")
+            getSoundManager():playUISound("UIActivateButton")
         end
         return true
     end

@@ -1,0 +1,13 @@
+module Damocles
+{
+    character_profession_definition damocles:iris_operator
+    {
+        CharacterProfession = damocles:iris_operator,
+        Cost = -6,
+        UIName = UI_prof_iris_operator,
+        UIDescription = UI_profdesc_iris_operator,
+        IconPathName = Profession_iris_operator,
+        XPBoosts = Aiming=2;Reloading=2;Electricity=1;Mechanics=1;Doctor=1,
+        GrantedTraits = base:desensitized,
+    }
+}

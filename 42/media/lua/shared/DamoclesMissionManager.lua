@@ -429,6 +429,10 @@ function DamoclesMissionManager.checkGeneratorAcquired(player)
     return DamoclesMissionValidator.checkGeneratorAcquired(player)
 end
 
+function DamoclesMissionManager.getGeneratorStatus(player)
+    return DamoclesMissionValidator.getGeneratorStatus(player)
+end
+
 -- =========================================================================
 
 -- Generation dynamique des dossiers et objectifs

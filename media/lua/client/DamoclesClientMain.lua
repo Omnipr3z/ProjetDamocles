@@ -14,6 +14,7 @@ require "DamoclesMockData"
 require "DamoclesGameTime"
 require "DamoclesDeployableRegistry"
 require "DamoclesMapManager"
+require "DamoclesOptions"
 
 -- Table d' tat c t  client, hydrat e par les commandes serveur
 -- C'est ce que DamoclesMainWindow:_buildDisplayData() lit en priorit 
@@ -47,9 +48,12 @@ function DamoclesNotifyMissionComplete(missionTitle, researchGain)
     local title = tostring(missionTitle or "OBJECTIF REMPLI")
     local gain = researchGain or 0
 
-    -- 1. Son officiel de r ussite PZ
-    if getSoundManager() then
-        getSoundManager():playUISound("LevelUp")
+    -- 1. Son officiel de reussite PZ
+    local player = getPlayer() or getSpecificPlayer(0)
+    if player and player.getEmitter and player:getEmitter() then
+        player:getEmitter():playSound("GainExperienceLevel")
+    elseif getSoundManager() then
+        getSoundManager():playUISound("UIActivateButton")
     end
 
     -- 2. Halo Text flottant vert au-dessus du joueur

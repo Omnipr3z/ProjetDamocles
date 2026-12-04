@@ -6,6 +6,7 @@
 --]]
 
 require "TimedActions/ISBaseTimedAction"
+require "DamoclesOptions"
 
 DamoclesRadioContactAction = ISBaseTimedAction:derive("DamoclesRadioContactAction")
 
@@ -16,27 +17,17 @@ end
 function DamoclesRadioContactAction:playRadioSound(soundName)
     if not soundName then return end
 
-    -- 1. Son spatial sur la case du terminal radio
+    -- 1. Son spatial sur le terminal radio lui-meme
     pcall(function()
-        local sq = self.radioObj and self.radioObj:getSquare()
-        if sq and sq.playSound then
-            sq:playSound(soundName)
+        if self.radioObj and self.radioObj.getEmitter and self.radioObj:getEmitter() then
+            self.radioObj:getEmitter():playSound(soundName)
         end
     end)
 
     -- 2. Emetteur audio du personnage
     pcall(function()
-        if self.character and self.character.getEmitter then
+        if self.character and self.character.getEmitter and self.character:getEmitter() then
             self.character:getEmitter():playSound(soundName)
-        elseif self.character and self.character.playSound then
-            self.character:playSound(soundName)
-        end
-    end)
-
-    -- 3. SoundManager UI pour certitude absolue d'audition
-    pcall(function()
-        if getSoundManager() and getSoundManager().playUISound then
-            getSoundManager():playUISound(soundName)
         end
     end)
 end
@@ -81,6 +72,16 @@ function DamoclesRadioContactAction:displayLine(index)
     self:displayColoredMessage(fullMsg, 0.15, 0.95, 1.00)
 end
 
+function DamoclesRadioContactAction:validateContact()
+    if self.hasValidated then return end
+    self.hasValidated = true
+    if isClient() then
+        sendClientCommand("DamoclesClient", "RadioContact", {})
+    else
+        DamoclesMissionManager.onRadioContact(self.character)
+    end
+end
+
 function DamoclesRadioContactAction:displayAlphaAck()
     if self.alphaAckShown then return end
     self.alphaAckShown = true
@@ -92,6 +93,9 @@ function DamoclesRadioContactAction:displayAlphaAck()
 
     -- Affichage en Vert Emeraude tactique
     self:displayColoredMessage(ackMsg, 0.25, 1.00, 0.45)
+
+    -- Validation immediate des la transmission de l'accuse de reception
+    self:validateContact()
 end
 
 function DamoclesRadioContactAction:update()
@@ -138,18 +142,16 @@ end
 
 function DamoclesRadioContactAction:stop()
     self:playRadioSound("RadioButton")
+    -- Si la transmission est terminee et que le joueur s'est deplace, valider sans echec
+    if self.alphaAckShown or (self.currentLineIndex and self.currentLineIndex >= #self.lines) then
+        self:validateContact()
+    end
     ISBaseTimedAction.stop(self)
 end
 
 function DamoclesRadioContactAction:perform()
     self:playRadioSound("RadioButton")
-
-    if isClient() then
-        sendClientCommand("DamoclesClient", "RadioContact", {})
-    else
-        DamoclesMissionManager.onRadioContact(self.character)
-    end
-
+    self:validateContact()
     ISBaseTimedAction.perform(self)
 end
 
@@ -186,13 +188,14 @@ function DamoclesRadioContactAction:new(character, radioObj, mission)
     end
 
     o.captureDelay     = 50  -- ~1.5 seconde de captation / syntonisation
-    o.lineDuration     = 240 -- ~6 secondes par transmission
+    o.lineDuration     = (DamoclesOptions and DamoclesOptions.getRadioLineDuration and DamoclesOptions.getRadioLineDuration()) or 240
     o.ackDelay         = 40  -- ~1 seconde apres la derniere ligne avant la reponse ALPHA
     o.alphaAckShown    = false
+    o.hasValidated     = false
     o.currentLineIndex = 0
     o.tickCount        = 0
 
-    o.maxTime = o.captureDelay + (#o.lines * o.lineDuration) + o.ackDelay + 60
+    o.maxTime = o.captureDelay + (#o.lines * o.lineDuration) + o.ackDelay + 10
     o.stopOnWalk = true
     o.stopOnRun  = true
     return o

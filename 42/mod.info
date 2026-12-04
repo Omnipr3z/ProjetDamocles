@@ -4,4 +4,4 @@ description=Compte a rebours Damocles et reseau de recherche IRIS pour la survie
 poster=poster.png
 versionMin=42.0.0
 modversion=1.0.0
-require=ComputerModkum41,DemoniusZombieVirusVaccine,AliceGear
+require=\ComputerModkum,\ZVirusVaccine42BETA,\AliceGear

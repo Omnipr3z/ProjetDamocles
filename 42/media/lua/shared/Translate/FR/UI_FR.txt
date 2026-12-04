@@ -57,4 +57,13 @@ UI_FR = {
     UI_Damocles_Intro_HQCriteria_3 = "- Positionnement : Acces rapide aux infrastructures medicales, sanitaires et commerces.",
     UI_Damocles_Intro_HQCriteria_4 = "- Logistique : Garage ou abri ferme recommande pour securiser le vehicule et le generateur.",
     UI_Damocles_HQ_CommandCenterBtn = "CENTRE DE COMMANDE QG",
+    UI_Damocles_Opt_RadioSpeed_Name = "Vitesse des transmissions radio (Terminal)",
+    UI_Damocles_Opt_RadioSpeed_Tooltip = "Ajuste le delai d'affichage entre chaque message emis par le Central au terminal radio.",
+    UI_Damocles_Opt_RadioSpeed_1 = "Rapide (~4 secondes)",
+    UI_Damocles_Opt_RadioSpeed_2 = "Normale (~6 secondes)",
+    UI_Damocles_Opt_RadioSpeed_3 = "Lente (~8 secondes)",
+    UI_Damocles_Opt_RadioSpeed_4 = "Tres lente (~10 secondes)",
+    UI_Damocles_ContextMenu_RadioSpeed = "[IRIS] Vitesse des transmissions radio",
+    UI_Damocles_Step_Gen_Title = "GROUPE ELECTROGENE : SUR SOI OU AU QG",
+    UI_Damocles_Step_Fuel_Title = "CARBURANT : DANS LE GROUPE OU JERRICAN",
 }

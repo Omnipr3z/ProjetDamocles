@@ -57,4 +57,13 @@ UI_EN = {
     UI_Damocles_Intro_HQCriteria_3 = "- Strategic Node: Quick access to medical, sanitary, and commercial facilities.",
     UI_Damocles_Intro_HQCriteria_4 = "- Logistics: Garage or enclosed shelter recommended to secure vehicle and generator.",
     UI_Damocles_HQ_CommandCenterBtn = "HQ COMMAND CENTER",
+    UI_Damocles_Opt_RadioSpeed_Name = "Radio transmission speed (Terminal)",
+    UI_Damocles_Opt_RadioSpeed_Tooltip = "Adjusts display duration for each message transmitted by Central at the radio terminal.",
+    UI_Damocles_Opt_RadioSpeed_1 = "Fast (~4 seconds)",
+    UI_Damocles_Opt_RadioSpeed_2 = "Normal (~6 seconds)",
+    UI_Damocles_Opt_RadioSpeed_3 = "Slow (~8 seconds)",
+    UI_Damocles_Opt_RadioSpeed_4 = "Very slow (~10 seconds)",
+    UI_Damocles_ContextMenu_RadioSpeed = "[IRIS] Radio transmission speed",
+    UI_Damocles_Step_Gen_Title = "GENERATOR: ON CHARACTER OR AT HQ",
+    UI_Damocles_Step_Fuel_Title = "FUEL: INSIDE GENERATOR OR FULL CAN",
 }

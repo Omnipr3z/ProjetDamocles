@@ -495,59 +495,231 @@ end
 -- D. GENERATEUR & CARBURANT (FIND_GENERATOR_FUEL)
 -- -------------------------------------------------------------------------
 
---- Verifie si un generateur et du carburant sont acquis (sur le joueur ou au QG)
-function DamoclesMissionValidator.checkGeneratorAcquired(player)
+--- Analyse l'etat d'acquisition du groupe electrogene et du carburant (sur le joueur, poses au QG, ou dans des conteneurs)
+-- Renvoie deux booleens : hasGen, hasFuel
+local function isItemGenerator(item)
+    if not item then return false end
+    local t = item.getType and item:getType() or ""
+    local ft = item.getFullType and item:getFullType() or ""
+    return t == "Generator" or ft == "Base.Generator" or (t:find("Generator") ~= nil) or (ft:find("Generator") ~= nil)
+end
+
+local function isItemPetrolCan(item)
+    if not item then return false end
+    local t = item.getType and item:getType() or ""
+    local ft = item.getFullType and item:getFullType() or ""
+    if t == "PetrolCan" or ft == "Base.PetrolCan" or t:find("Petrol") or t:find("GasCan") or t:find("Jerrycan") or t:find("Fuel") then
+        if (item.getUsedDelta and item:getUsedDelta() > 0) or (item.getDrainableUsesInt and item:getDrainableUsesInt() > 0) then
+            return true
+        end
+        if item.getFluidContainer and item:getFluidContainer() and item:getFluidContainer():getAmount() > 0 then
+            return true
+        end
+    end
+    return false
+end
+
+local function scanContainerForGenAndFuel(container)
+    if not container then return false, false end
+    local cGen = false
+    local cFuel = false
+
+    if container.containsTypeRecurse then
+        if container:containsTypeRecurse("Base.Generator") or container:containsTypeRecurse("Generator") then cGen = true end
+    elseif container.containsType then
+        if container:containsType("Base.Generator") or container:containsType("Generator") then cGen = true end
+    elseif container.contains then
+        if container:contains("Base.Generator") or container:contains("Generator") then cGen = true end
+    end
+
+    local items = container.getItems and container:getItems()
+    if items then
+        for i = 0, items:size() - 1 do
+            local it = items:get(i)
+            if it then
+                if not cGen and isItemGenerator(it) then
+                    cGen = true
+                    local f = it.getModData and it:getModData()["fuel"]
+                    if f and tonumber(f) and tonumber(f) > 0 then cFuel = true end
+                end
+                if not cFuel and isItemPetrolCan(it) then
+                    cFuel = true
+                end
+                if cGen and cFuel then break end
+            end
+        end
+    end
+
+    return cGen, cFuel
+end
+
+--- Analyse l'etat d'acquisition du groupe electrogene et du carburant (sur le joueur, poses au QG, ou dans des conteneurs)
+-- Renvoie deux booleens : hasGen, hasFuel
+function DamoclesMissionValidator.getGeneratorStatus(player)
     local hasGen = false
     local hasFuel = false
 
-    -- 1. Verifier inventaire joueur
+    -- 1. Verifier inventaire et equipement du joueur (mains : 'Porter le groupe electrogene')
     if player then
         local inv = player:getInventory()
         if inv then
-            if inv:containsTypeRec("Base.Generator") or inv:containsTypeRec("Generator") then
-                hasGen = true
+            local invGen, invFuel = scanContainerForGenAndFuel(inv)
+            if invGen then hasGen = true end
+            if invFuel then hasFuel = true end
+        end
+
+        local pHand = player:getPrimaryHandItem()
+        local sHand = player:getSecondaryHandItem()
+        if isItemGenerator(pHand) or isItemGenerator(sHand) then
+            hasGen = true
+            local pFuel = pHand and pHand.getModData and pHand:getModData()["fuel"]
+            local sFuel = sHand and sHand.getModData and sHand:getModData()["fuel"]
+            if (pFuel and tonumber(pFuel) and tonumber(pFuel) > 0) or (sFuel and tonumber(sFuel) and tonumber(sFuel) > 0) then
+                hasFuel = true
             end
-            local cans = inv:getItemsFromType("Base.PetrolCan")
-            if cans and cans:size() > 0 then
-                for i = 0, cans:size() - 1 do
-                    local can = cans:get(i)
-                    if can and can:getUsedDelta() > 0 then
+        end
+        if isItemPetrolCan(pHand) or isItemPetrolCan(sHand) then
+            hasFuel = true
+        end
+    end
+
+    local cell = getCell()
+
+    -- 2. Verifier le sol et l'environnement immediat autour du joueur (rayon 12 cases)
+    local pSq = player and player:getSquare()
+    if cell and pSq then
+        local px, py, pz = pSq:getX(), pSq:getY(), pSq:getZ()
+        for x = px - 12, px + 12 do
+            for y = py - 12, py + 12 do
+                local sq = cell:getGridSquare(x, y, pz)
+                if sq then
+                    local g = sq.getGenerator and sq:getGenerator()
+                    if not g then
+                        local objs = sq:getObjects()
+                        if objs then
+                            for oi = 0, objs:size() - 1 do
+                                local o = objs:get(oi)
+                                if o and (instanceof(o, "IsoGenerator") or (o.getObjectName and o:getObjectName() == "Generator") or (o.getFuel ~= nil and o.isActivated ~= nil)) then
+                                    g = o
+                                    break
+                                end
+                            end
+                        end
+                    end
+                    if g then
+                        hasGen = true
+                        if g.getFuel and g:getFuel() > 0 then hasFuel = true end
+                    end
+
+                    local wobjs = sq:getWorldObjects()
+                    if wobjs then
+                        for wi = 0, wobjs:size() - 1 do
+                            local wo = wobjs:get(wi)
+                            local it = wo and wo.getItem and wo:getItem()
+                            if isItemGenerator(it) then
+                                hasGen = true
+                                local f = it.getModData and it:getModData()["fuel"]
+                                if f and tonumber(f) and tonumber(f) > 0 then hasFuel = true end
+                            end
+                            if isItemPetrolCan(it) then hasFuel = true end
+                        end
+                    end
+
+                    if hasGen and hasFuel then break end
+                end
+            end
+            if hasGen and hasFuel then break end
+        end
+    end
+
+    -- 3. Verifier l'environnement du QG (groupe electrogene pose, carburant, conteneurs)
+    local b = DamoclesMissionManager.getHQBuilding()
+    local hqLoc = DamoclesMissionManager.getHQLocation()
+
+    if cell and (b or hqLoc) and not (hasGen and hasFuel) then
+        local minX = b and (b.minX - 25) or (hqLoc and (hqLoc.x - 35) or (pSq and (pSq:getX() - 30)))
+        local maxX = b and (b.maxX + 25) or (hqLoc and (hqLoc.x + 35) or (pSq and (pSq:getX() + 30)))
+        local minY = b and (b.minY - 25) or (hqLoc and (hqLoc.y - 35) or (pSq and (pSq:getY() - 30)))
+        local maxY = b and (b.maxY + 25) or (hqLoc and (hqLoc.y + 35) or (pSq and (pSq:getY() + 30)))
+
+        if minX and maxX and minY and maxY then
+            for x = minX, maxX do
+                for y = minY, maxY do
+                    local sq = cell:getGridSquare(x, y, 0)
+                    if sq then
+                        local g = sq.getGenerator and sq:getGenerator()
+                        if not g then
+                            local objs = sq:getObjects()
+                            if objs then
+                                for oi = 0, objs:size() - 1 do
+                                    local o = objs:get(oi)
+                                    if o and (instanceof(o, "IsoGenerator") or (o.getObjectName and o:getObjectName() == "Generator") or (o.getFuel ~= nil and o.isActivated ~= nil)) then
+                                        g = o
+                                        break
+                                    end
+                                end
+                            end
+                        end
+
+                        if g then
+                            hasGen = true
+                            if g.getFuel and g:getFuel() > 0 then
+                                hasFuel = true
+                            end
+                        end
+
+                        if not hasGen then
+                            local wobjs = sq:getWorldObjects()
+                            if wobjs then
+                                for wi = 0, wobjs:size() - 1 do
+                                    local wo = wobjs:get(wi)
+                                    local item = wo and wo.getItem and wo:getItem()
+                                    if isItemGenerator(item) then
+                                        hasGen = true
+                                        local f = item.getModData and item:getModData()["fuel"]
+                                        if f and tonumber(f) and tonumber(f) > 0 then hasFuel = true end
+                                        break
+                                    end
+                                end
+                            end
+                        end
+
+                        local cnt = sq:getItemContainer()
+                        if cnt then
+                            local cGen, cFuel = scanContainerForGenAndFuel(cnt)
+                            if cGen then hasGen = true end
+                            if cFuel then hasFuel = true end
+                        end
+
+                        if hasGen and hasFuel then break end
+                    end
+                end
+                if hasGen and hasFuel then break end
+            end
+        end
+
+        -- 4. Verification si le batiment est sous tension par groupe electrogene
+        if not (hasGen and hasFuel) and b then
+            for x = b.minX, b.maxX do
+                for y = b.minY, b.maxY do
+                    local sq = cell:getGridSquare(x, y, 0)
+                    if sq and sq:getBuilding() == b and sq.isGeneratorPoweringSquare and sq:isGeneratorPoweringSquare() then
+                        hasGen = true
                         hasFuel = true
                         break
                     end
                 end
-            end
-            local primary = player:getPrimaryHandItem()
-            local secondary = player:getSecondaryHandItem()
-            if (primary and primary:getType() == "Generator") or (secondary and secondary:getType() == "Generator") then
-                hasGen = true
+                if hasFuel then break end
             end
         end
     end
 
-    -- 2. Verifier objets poses ou dans le perimetre du QG
-    local cell = getCell()
-    local hqLoc = DamoclesMissionManager.getHQLocation()
-    if cell and hqLoc then
-        local genList = cell:getGeneratorList()
-        if genList and genList:size() > 0 then
-            for i = 0, genList:size() - 1 do
-                local g = genList:get(i)
-                if g then
-                    local dx = g:getX() - hqLoc.x
-                    local dy = g:getY() - hqLoc.y
-                    if (dx * dx + dy * dy) <= 1600 then -- 40 cases
-                        hasGen = true
-                        if g:getFuel() > 0 then
-                            hasFuel = true
-                        end
-                        break
-                    end
-                end
-            end
-        end
-    end
+    return hasGen, hasFuel
+end
 
+--- Verifie si un generateur et du carburant sont acquis (sur le joueur ou au QG)
+function DamoclesMissionValidator.checkGeneratorAcquired(player)
+    local hasGen, hasFuel = DamoclesMissionValidator.getGeneratorStatus(player)
     return hasGen and hasFuel
 end
 
@@ -671,19 +843,46 @@ function DamoclesMissionValidator.isHQPoweredByGenerator()
 
     local cell = getCell()
     if not cell then return false end
-    local genList = cell:getGeneratorList()
-    if genList then
-        for i = 0, genList:size() - 1 do
-            local gen = genList:get(i)
-            if gen and gen:isConnected() and gen:getFuel() > 0 then
-                local dx = gen:getX() - hq.x
-                local dy = gen:getY() - hq.y
-                local dist = math.sqrt(dx * dx + dy * dy)
-                if dist <= 35 or DamoclesMissionManager.isInsideHQ(gen:getX(), gen:getY(), gen:getZ()) then
+
+    -- 1. Detection directe PZ : une case du batiment est-elle sous tension via groupe electrogene ?
+    for x = b.minX, b.maxX do
+        for y = b.minY, b.maxY do
+            local sq = cell:getGridSquare(x, y, 0)
+            if sq and sq:getBuilding() == b and sq.isGeneratorPoweringSquare and sq:isGeneratorPoweringSquare() then
+                return true
+            end
+        end
+    end
+
+    -- 2. Recherche d'un IsoGenerator connecte et alimente dans le perimetre du QG
+    local minX = b.minX - 20
+    local maxX = b.maxX + 20
+    local minY = b.minY - 20
+    local maxY = b.maxY + 20
+
+    for x = minX, maxX do
+        for y = minY, maxY do
+            local sq = cell:getGridSquare(x, y, 0)
+            if sq then
+                local gen = sq.getGenerator and sq:getGenerator()
+                if not gen then
+                    local objs = sq:getObjects()
+                    if objs then
+                        for oi = 0, objs:size() - 1 do
+                            local o = objs:get(oi)
+                            if o and (instanceof(o, "IsoGenerator") or (o.isConnected and o.getFuel)) then
+                                gen = o
+                                break
+                            end
+                        end
+                    end
+                end
+                if gen and gen.isConnected and gen:isConnected() and gen.getFuel and gen:getFuel() > 0 then
                     return true
                 end
             end
         end
     end
+
     return false
 end

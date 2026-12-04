@@ -52,5 +52,27 @@ module Damocles
         Icon = VialBlood,
         Weight = 0.2,
         StaticModel = PillBottle,
+        WorldStaticModel = PillBottle,
+    }
+
+    craftRecipe FinalVaccineFormula
+    {
+        time            = 250,
+        category        = Vaccines,
+        Tags            = InHandCraft;ZVirusVaccine42BETA:ChemistrySet,
+        SkillRequired   = Doctor:2,
+        NeedToBeLearn   = false,
+        timedAction     = MixingB,
+        xpAward         = Doctor:50,
+
+        inputs
+        {
+            item 1 [Damocles.Damocles_Doc_Vol4] mode:keep,
+            item 1 [LabItems.CmpSyringeWithAdvancedVaccine;LabItems.CmpSyringeReusableWithAdvancedVaccine;LabItems.CmpSyringeWithCure;LabItems.CmpSyringeReusableWithCure] mode:destroy,
+        }
+        outputs
+        {
+            item 1 Damocles.Damocles_Vaccine_Vial,
+        }
     }
 }

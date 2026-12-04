@@ -12,6 +12,7 @@ require "DamoclesMissionManager"
 require "DamoclesMissionDB"
 require "Actions/DamoclesRadioContactAction"
 require "DamoclesDeployableRegistry"
+require "DamoclesOptions"
 
 local DamoclesContextMenu = {}
 
@@ -378,6 +379,34 @@ local function onFillWorldObjectContextMenu(playerNum, context, worldobjects, te
                 local tooltip = ISWorldObjectContextMenu.addToolTip()
                 tooltip.description = currentTask and (currentTask.title .. "\n" .. currentTask.description) or "Aucune transmission prioritaire en attente."
                 opt.toolTip = tooltip
+            end
+
+            -- Reglage rapide de la vitesse des transmissions radio
+            local speedMenuLabel = getTextOrNull("UI_Damocles_ContextMenu_RadioSpeed") or "[IRIS] Vitesse des transmissions radio"
+            local speedOpt = context:addOption(speedMenuLabel, worldobjects, nil)
+            if icon then speedOpt.iconTexture = icon end
+            local subSpeedMenu = context:getNew(context)
+            context:addSubMenu(speedOpt, subSpeedMenu)
+
+            local curSpeedIdx = (DamoclesOptions and DamoclesOptions.getRadioSpeedIndex and DamoclesOptions.getRadioSpeedIndex()) or 2
+            local speedLabels = {
+                getTextOrNull("UI_Damocles_Opt_RadioSpeed_1") or "Rapide (~4s)",
+                getTextOrNull("UI_Damocles_Opt_RadioSpeed_2") or "Normale (~6s)",
+                getTextOrNull("UI_Damocles_Opt_RadioSpeed_3") or "Lente (~8s)",
+                getTextOrNull("UI_Damocles_Opt_RadioSpeed_4") or "Tres lente (~10s)",
+            }
+            for sIdx = 1, 4 do
+                local prefix = (sIdx == curSpeedIdx) and "[X] " or "[  ] "
+                local sText = prefix .. speedLabels[sIdx]
+                subSpeedMenu:addOption(sText, worldobjects, function()
+                    if DamoclesOptions and DamoclesOptions.setRadioSpeedIndex then
+                        DamoclesOptions.setRadioSpeedIndex(sIdx)
+                        local p = getSpecificPlayer(playerNum)
+                        if p and p.Say then
+                            p:Say(string.format("Vitesse radio : %s", speedLabels[sIdx]))
+                        end
+                    end
+                end)
             end
 
             -- Protection anti-vol : supprimer les options de demontage ou de ramassage UNIQUEMENT si le terminal est installe dans le QG
